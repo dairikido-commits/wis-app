@@ -1,160 +1,345 @@
 "use client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createClient } from "../../lib/supabase/client";
+import AttendanceForm from "./AttendanceForm";
+import AttendanceList from "./AttendanceList";
+import PracticeEditor from "./PracticeEditor";
+import {
+  button,
+  kindText,
+  overlaps,
+  timeText,
+  type Genre,
+  type Slot,
+} from "./schedule";
 
-import { useEffect, useState } from "react";
-
-type Practice = {
-  id: string;
-  practice_date: string | null;
-  start_time: string;
-  end_time: string;
-  place: string;
-};
-
-const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
-const button = "rounded-lg border px-3 py-2";
-
-function dateText(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function dateKey(d: Date) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+function Card({
+  slot: p,
+  onOpen,
+  priority,
+}: {
+  slot: Slot;
+  onOpen: () => void;
+  priority: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="wis-slot"
+      data-status={p.status === null ? "unanswered" : p.status === "出席" ? "present" : "other"}
+      onClick={onOpen}
+    >
+      <span className="wis-slot-heading">
+        <span className="wis-kind" data-kind={p.slot_kind}>{kindText[p.slot_kind]}</span>
+        <strong>{p.genre_name}</strong>
+      </span>
+      <span className="wis-slot-time">{timeText(p)}<span className="wis-slot-place">{p.place || "場所未定"}</span></span>
+      <span className="wis-status">{p.status ?? "未回答"}</span>
+      {p.auto_fronts && <span className="wis-slot-note">表コマかぶりのため自動欠席</span>}
+      {priority && <span className="wis-slot-note">優先する表コマ：{priority}</span>}
+    </button>
+  );
+}
+function Detail({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={onClose}
+      aria-label="練習コマの詳細"
+      className="fixed inset-0 m-auto max-h-[85dvh] w-[min(94vw,32rem)] overflow-y-auto rounded-xl border bg-white p-5 text-black backdrop:bg-black/45"
+    >
+      <button className={button + " float-right"} onClick={onClose}>
+        閉じる
+      </button>
+      {children}
+    </dialog>
+  );
 }
 
 export default function PracticeCalendar({
-  practices,
+  genre,
+  genres,
 }: {
-  practices: Practice[];
+  genre: Genre;
+  genres: Genre[];
 }) {
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [month, setMonth] = useState<Date | null>(null);
-  const [selectedDate, setSelectedDate] = useState("");
-
-  function showToday() {
-    const today = new Date();
-    setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
-    setSelectedDate(dateText(today));
-  }
-
+  const [filters, setFilters] = useState<string[] | null>(null);
+  const [openId, setOpenId] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const show = genre.show_name;
   useEffect(() => {
-    showToday();
+    setMonth(new Date());
   }, []);
-
-  if (!month) {
-    return <p>カレンダーを読み込み中…</p>;
-  }
-
-  const year = month.getFullYear();
-  const monthIndex = month.getMonth();
-  const firstWeekday = new Date(year, monthIndex, 1).getDay();
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-
-  const selectedPractices = practices
-    .filter((p) => p.practice_date === selectedDate)
-    .sort((a, b) => a.start_time.localeCompare(b.start_time));
-
-  const undatedCount = practices.filter((p) => !p.practice_date).length;
-
-  function changeMonth(amount: number) {
-    setMonth(new Date(year, monthIndex + amount, 1));
-    setSelectedDate("");
-  }
-
+  useEffect(() => {
+    let cancelled = false,
+      busy = false;
+    const db = createClient();
+    async function refresh() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const result = await db.rpc("wis_show_schedule_v2", { show_arg: show });
+        if (result.error || !Array.isArray(result.data)) throw result.error;
+        if (!cancelled) {
+          setSlots(result.data);
+          setReady(true);
+          setError("");
+        }
+      } catch {
+        if (!cancelled)
+          setError(
+            "日程を読み込めませんでした。通信またはデータベースの更新状況を確認してください。",
+          );
+      } finally {
+        busy = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [show, version]);
+  const reload = () => setVersion((v) => v + 1);
+  const choose = (p: Slot) => {
+    setEditing(false);
+    setOpenId(p.id);
+    setNotice("");
+  };
+  const saved = (message: string) => {
+    setOpenId("");
+    setEditing(false);
+    setNotice(message);
+    reload();
+  };
+  const selected = slots.find((p) => p.id === openId);
+  const visible = slots.filter((p) => !filters || filters.includes(p.genre_id));
+  const groups = genres.filter((g) => g.show_name === show);
+  const otherFronts = (p: Slot) =>
+    p.slot_kind === "back"
+      ? slots
+          .filter((f) => f.slot_kind === "front" && overlaps(f, p))
+          .map((f) => f.genre_name)
+          .join("・")
+      : "";
+  if (!month) return <p>カレンダーを読み込み中…</p>;
+  const year = month.getFullYear(),
+    mi = month.getMonth();
+  const dates = Array.from(
+    { length: new Date(year, mi + 1, 0).getDate() },
+    (_, i) => dateKey(new Date(year, mi, i + 1)),
+  );
+  const rank = { front: 0, normal: 1, back: 2 };
+  const cards = (items: Slot[]) =>
+    items.map((p) => (
+      <Card
+        key={p.id}
+        slot={p}
+        onOpen={() => choose(p)}
+        priority={otherFronts(p)}
+      />
+    ));
   return (
-    <section className="space-y-4 rounded-xl border p-4">
-      <h2 className="text-xl font-bold">このジャンルの練習カレンダー</h2>
-
-      <div className="flex items-center justify-between gap-2">
+    <section className="wis-calendar space-y-4">
+      <header className="wis-calendar-title"><p>{show}</p><h2>練習カレンダー</h2></header>
+      <fieldset className="wis-filters flex flex-wrap gap-2">
+        <legend>表示するジャンル</legend>
         <button
-          type="button"
           className={button}
-          onClick={() => changeMonth(-1)}
+          type="button"
+          onClick={() => setFilters(null)}
+        >
+          すべて
+        </button>
+        {groups.map((g) => (
+          <label key={g.id}>
+            <input
+              type="checkbox"
+              checked={!filters || filters.includes(g.id)}
+              onChange={() =>
+                setFilters((prev) => {
+                  const ids = prev ?? groups.map((x) => x.id);
+                  return ids.includes(g.id)
+                    ? ids.filter((x) => x !== g.id)
+                    : [...ids, g.id];
+                })
+              }
+            />{" "}
+            {g.genre_name}
+          </label>
+        ))}
+      </fieldset>
+      <div className="wis-month">
+        <button
+          className={button}
+          onClick={() => setMonth(new Date(year, mi - 1, 1))}
         >
           前月
         </button>
-
-        <p className="font-bold" aria-live="polite">
-          {year}年{monthIndex + 1}月
-        </p>
-
+        <strong>
+          {year}年{mi + 1}月
+        </strong>
+        <button className={button} onClick={() => setMonth(new Date())}>
+          今月
+        </button>
         <button
-          type="button"
           className={button}
-          onClick={() => changeMonth(1)}
+          onClick={() => setMonth(new Date(year, mi + 1, 1))}
         >
           翌月
         </button>
       </div>
-
-      <button type="button" className={button} onClick={showToday}>
-        今日に戻る
-      </button>
-
-      <div className="grid grid-cols-7 gap-1">
-        {weekdays.map((day) => (
-          <div key={day} className="py-1 text-center text-sm">
-            {day}
-          </div>
-        ))}
-
-        {Array.from({ length: firstWeekday }, (_, index) => (
-          <div key={`blank-${index}`} aria-hidden="true" />
-        ))}
-
-        {Array.from({ length: daysInMonth }, (_, index) => {
-          const day = index + 1;
-          const date = dateText(new Date(year, monthIndex, day));
-          const count = practices.filter(
-            (p) => p.practice_date === date
-          ).length;
-          const selected = selectedDate === date;
-
-          return (
-            <button
-              key={date}
-              type="button"
-              aria-label={`${year}年${monthIndex + 1}月${day}日、練習${count}件`}
-              aria-pressed={selected}
-              onClick={() => setSelectedDate(date)}
-              className={`min-h-14 min-w-0 rounded-lg border p-1 text-center ${
-                selected ? "bg-blue-600 text-white" : ""
-              }`}
-            >
-              <span className="block">{day}</span>
-              <span className="block text-xs font-bold">
-                {count > 0 ? `${count}件` : "　"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="space-y-2 border-t pt-3" aria-live="polite">
-        {selectedDate ? (
-          <>
-            <h3 className="font-bold">{selectedDate}の練習</h3>
-
-            {selectedPractices.length === 0 && (
-              <p>この日の練習は登録されていません。</p>
-            )}
-
-            {selectedPractices.map((p) => (
-              <div key={p.id} className="rounded-lg border p-3">
-                <p>
-                  {p.start_time.slice(0, 5)}〜{p.end_time.slice(0, 5)}
-                </p>
-                <p className="break-words">場所：{p.place || "未定"}</p>
-              </div>
+      <p role="status">{error || notice || (!ready ? "読み込み中…" : "")}</p>
+      {ready && (
+        <>
+          <div className="wis-days grid grid-cols-7 gap-1 text-center text-sm">
+            {["日", "月", "火", "水", "木", "金", "土"].map((d) => (
+              <span key={d}>{d}</span>
             ))}
-          </>
-        ) : (
-          <p>日付を押すと、その日の練習が表示されます。</p>
-        )}
-      </div>
-
-      {undatedCount > 0 && (
-        <p className="text-sm">
-          日付未定のコマが{undatedCount}件あります。
-          詳細は登録済みのコマ一覧で確認してね。
-        </p>
+            {Array.from({ length: new Date(year, mi, 1).getDay() }, (_, i) => (
+              <span key={"pad" + i} />
+            ))}
+            {dates.map((d, i) => {
+              const n = visible.filter((p) => p.practice_date === d).length;
+              return (
+                <button
+                  key={d}
+                  disabled={!n}
+                  className="wis-day"
+                  aria-current={d === dateKey(new Date()) ? "date" : undefined}
+                  onClick={() =>
+                    document
+                      .getElementById("day-" + d)
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  {i + 1}
+                  {n > 0 && <small className="block">{n}件</small>}
+                </button>
+              );
+            })}
+          </div>
+          {dates.map((d) => {
+            const items = visible
+              .filter((p) => p.practice_date === d)
+              .sort(
+                (a, b) =>
+                  a.start_time.localeCompare(b.start_time) ||
+                  rank[a.slot_kind] - rank[b.slot_kind],
+              );
+            return (
+              items.length > 0 && (
+                <div id={"day-" + d} key={d} className="grid gap-2">
+                  <h3 className="wis-date-title">{new Intl.DateTimeFormat("ja-JP", {month: "long", day: "numeric", weekday: "short"}).format(new Date(d + "T12:00:00"))}</h3>
+                  {cards(items)}
+                </div>
+              )
+            );
+          })}
+          {!visible.some(
+            (p) => p.practice_date && dates.includes(p.practice_date),
+          ) && <p>この月に表示するコマはありません。</p>}
+          {visible.some((p) => !p.practice_date) && (
+            <div className="grid gap-2">
+              <h3>日付未定</h3>
+              {cards(visible.filter((p) => !p.practice_date))}
+            </div>
+          )}
+          <details className="rounded-xl border p-3">
+            <summary>{genre.genre_name}の登録済みのコマ（全期間）</summary>
+            <div className="mt-3 grid gap-2">
+              {slots
+                .filter((p) => p.genre_id === genre.id)
+                .map((p) => (
+                  <div key={p.id}>
+                    <span>{p.practice_date ?? "日付未定"}</span>
+                    <Card
+                      slot={p}
+                      onOpen={() => choose(p)}
+                      priority={otherFronts(p)}
+                    />
+                  </div>
+                ))}
+            </div>
+          </details>
+          {genre.role === "creator" && (
+            <PracticeEditor key={genre.id} genreId={genre.id} onDone={saved} />
+          )}
+        </>
+      )}
+      {selected && (
+        <Detail onClose={() => setOpenId("")}>
+          <h3 className="font-bold">
+            {selected.genre_name}｜{kindText[selected.slot_kind]}
+          </h3>
+          <p className="mb-4">
+            {selected.practice_date ?? "日付未定"}　{timeText(selected)}
+            <br />
+            {selected.place}
+          </p>
+          <AttendanceForm
+            key={JSON.stringify([
+              selected.id,
+              selected.status,
+              selected.reason,
+              selected.auto_fronts,
+            ])}
+            slot={selected}
+            backs={
+              selected.slot_kind === "front"
+                ? slots.filter(
+                    (b) => b.slot_kind === "back" && overlaps(selected, b),
+                  )
+                : []
+            }
+            onSaved={reload}
+          />
+          {selected.role === "creator" && (
+            <div className="mt-4 grid gap-3">
+              <AttendanceList practiceId={selected.id} revision={version} />
+              <button className={button} onClick={() => setEditing(!editing)}>
+                {editing ? "編集を閉じる" : "このコマを編集・削除"}
+              </button>
+              {editing && (
+                <PracticeEditor
+                  genreId={selected.genre_id}
+                  slot={selected}
+                  onDone={saved}
+                />
+              )}
+            </div>
+          )}
+        </Detail>
       )}
     </section>
   );

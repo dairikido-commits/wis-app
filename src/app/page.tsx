@@ -4,10 +4,10 @@ import AccountBar from "./practices/AccountBar";
 
 export default function Home() {
   return (
-    <main className="mx-auto max-w-lg space-y-5 p-6">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold">W+I&S</h1>
-        <p className="text-sm">ホーム</p>
+    <main className="wis-shell space-y-4">
+      <header className="wis-hero">
+        <p className="wis-brand">W+I&amp;S</p>
+        <h1>ホーム</h1>
       </header>
 
       <AppNav />
@@ -15,7 +15,7 @@ export default function Home() {
 
       <Link
         href="/practices"
-        className="block space-y-2 rounded-2xl border border-blue-600 p-5 hover:bg-blue-50 hover:text-blue-900"
+        className="wis-home-link block space-y-2 rounded-2xl border border-blue-600 p-5 hover:bg-blue-50 hover:text-blue-900"
       >
         <h2 className="text-xl font-bold">練習日程・出欠 →</h2>
         <p className="text-sm">

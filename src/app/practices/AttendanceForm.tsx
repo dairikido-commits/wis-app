@@ -1,177 +1,125 @@
 "use client";
-
-import { useEffect, useState, type FormEvent } from "react";
+import { useState } from "react";
 import { createClient } from "../../lib/supabase/client";
-
-const choices = ["出席", "遅刻", "早退", "欠席"] as const;
-type Status = (typeof choices)[number];
-type Answer = { status: Status; reason: string };
+import { button, field, type Slot, type Status } from "./schedule";
 
 export default function AttendanceForm({
-  practiceId,
+  slot,
+  backs,
+  onSaved,
 }: {
-  practiceId: string;
+  slot: Slot;
+  backs: Slot[];
+  onSaved: () => void;
 }) {
-  const [userId, setUserId] = useState("");
-  const [status, setStatus] = useState<Status | "">("");
-  const [reason, setReason] = useState("");
-  const [saved, setSaved] = useState<Answer | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      const db = createClient();
-      const { data: auth, error: authError } = await db.auth.getUser();
-
-      if (authError || !auth.user) {
-        throw new Error("ログインを確認できませんでした。");
-      }
-
-      const { data, error } = await db
-        .from("wis_attendance")
-        .select("status, reason")
-        .eq("practice_id", practiceId)
-        .eq("user_id", auth.user.id)
-        .maybeSingle();
-
-      if (error) throw error;
-      if (cancelled) return;
-
-      setUserId(auth.user.id);
-      setSaved(data);
-      setStatus(data?.status ?? "");
-      setReason(data?.reason ?? "");
-    }
-
-    load()
-      .catch(() => {
-        if (!cancelled) {
-          setMessage("回答を読み込めませんでした。再読み込みしてね。");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [practiceId]);
-
-  async function saveAnswer(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!userId || saving) return;
-
-    if (!status) {
-      setMessage("出欠を選んでね。");
+  const [status, setStatus] = useState<Status | "">(slot.status ?? "");
+  const [reason, setReason] = useState(slot.reason ?? "");
+  const [both, setBoth] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  if (slot.auto_fronts)
+    return (
+      <p className="rounded-lg border p-3">
+        欠席（自動）｜表コマかぶりのため欠席
+        <br />
+        優先する表コマ：{slot.auto_fronts}
+        。表コマの回答や日時が変わると再計算します。
+      </p>
+    );
+  async function save(value: Status | null) {
+    if (busy) return;
+    if (value && value !== "出席" && !reason.trim()) {
+      setNotice("遅刻・早退・欠席には理由を入力してね。");
       return;
     }
-
-    const answerReason = status === "出席" ? "" : reason.trim();
-
-    if (status !== "出席" && !answerReason) {
-      setMessage("遅刻・早退・欠席の場合は理由を入力してね。");
-      return;
-    }
-
-    setSaving(true);
-    setMessage("");
-
+    setBusy(true);
     try {
-      const db = createClient();
-      const { data: auth, error: authError } = await db.auth.getUser();
-
-      if (authError || auth.user?.id !== userId) {
-        setMessage("ログイン状態を確認して、ページを再読み込みしてね。");
-        return;
-      }
-
-      const { data, error } = await db
-        .from("wis_attendance")
-        .upsert(
-          {
-            practice_id: practiceId,
-            user_id: userId,
-            status,
-            reason: answerReason,
-          },
-          { onConflict: "practice_id,user_id" }
-        )
-        .select("status, reason")
-        .single();
-
+      const { error } = await createClient().rpc("wis_answer_v2", {
+        practice_arg: slot.id,
+        status_arg: value,
+        reason_arg: value && value !== "出席" ? reason.trim() : "",
+        paired_ids: value === "欠席" && both ? backs.map((p) => p.id) : [],
+      });
       if (error) throw error;
-
-      setSaved(data);
-      setReason(data.reason);
-      setMessage("出欠を保存しました。");
+      setNotice(value ? "回答を保存しました。" : "回答を取り消しました。");
+      onSaved();
     } catch {
-      setMessage("保存を確認できませんでした。再読み込みして回答を確認してね。");
+      setNotice("保存を確認できませんでした。再読み込みして確認してください。");
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
-
-  if (loading) {
-    return <p className="mt-3">出欠を読み込み中…</p>;
-  }
-
-  if (!userId) {
-    return <p className="mt-3" role="status">{message}</p>;
-  }
-
   return (
-    <form onSubmit={saveAnswer} className="mt-4 border-t pt-3">
-      <fieldset disabled={saving} className="grid gap-3">
-        <legend className="mb-2 font-bold">自分の出欠</legend>
-
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (status) void save(status);
+      }}
+    >
+      <fieldset disabled={busy} className="grid gap-3 border-t pt-3">
+        <legend className="font-bold">
+          自分の出欠：{slot.status ?? "未回答"}
+        </legend>
         <div className="flex flex-wrap gap-3">
-          {choices.map((choice) => (
-            <label key={choice}>
+          {(["出席", "遅刻", "早退", "欠席"] as const).map((s) => (
+            <label key={s}>
               <input
-                type="radio"
-                name="status"
-                value={choice}
-                checked={status === choice}
-                onChange={() => {
-                  setStatus(choice);
-                  setMessage("");
-                }}
                 required
+                name="answer"
+                type="radio"
+                checked={status === s}
+                onChange={() => setStatus(s)}
               />{" "}
-              {choice}
+              {s}
             </label>
           ))}
         </div>
-
         {status && status !== "出席" && (
           <label>
             理由（必須）
             <textarea
-              className="mt-1 w-full rounded-lg border p-2"
-              rows={2}
+              className={field}
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(e) => setReason(e.target.value)}
               required
             />
           </label>
         )}
-
-        <button
-          type="submit"
-          className="rounded-lg bg-blue-600 p-2 text-white disabled:opacity-50"
-        >
-          {saving ? "保存中…" : "出欠を保存"}
+        {backs.length > 0 &&
+          (status === "欠席" ? (
+            <label>
+              <input
+                type="checkbox"
+                checked={both}
+                onChange={(e) => setBoth(e.target.checked)}
+              />{" "}
+              重なる裏コマ（{backs.map((p) => p.genre_name).join("・")}
+              ）にも同じ理由で欠席を保存
+            </label>
+          ) : (
+            <p className="text-sm">
+              出席・遅刻・早退を保存すると、
+              {backs.map((p) => p.genre_name).join("・")}
+              の裏コマは自動で欠席になります。
+            </p>
+          ))}
+        <button className="rounded-lg bg-blue-600 p-2 text-white">
+          出欠を保存
         </button>
+        {slot.status && (
+          <button
+            type="button"
+            className={button}
+            onClick={() => {
+              if (window.confirm("この回答を取り消して未回答に戻しますか？"))
+                void save(null);
+            }}
+          >
+            回答を取り消す
+          </button>
+        )}
       </fieldset>
-
-      <p className="mt-2">保存済みの回答：{saved?.status ?? "未回答"}</p>
-      {saved && saved.status !== "出席" && <p>理由：{saved.reason}</p>}
-      <p role="status">{message}</p>
+      <p role="status">{notice}</p>
     </form>
   );
 }

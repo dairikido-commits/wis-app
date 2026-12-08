@@ -29,10 +29,9 @@ export default function MemberManager({
   const busyRef = useRef(false);
 
   async function readMembers(): Promise<Member[]> {
-    const { data, error } = await createClient().rpc(
-      "wis_genre_member_list",
-      { target_genre_id: genreId }
-    );
+    const { data, error } = await createClient().rpc("wis_genre_member_list", {
+      target_genre_id: genreId,
+    });
 
     if (error) throw error;
 
@@ -49,8 +48,7 @@ export default function MemberManager({
         "display_name" in value &&
         typeof value.display_name === "string" &&
         "member_role" in value &&
-        (value.member_role === "creator" ||
-          value.member_role === "member") &&
+        (value.member_role === "creator" || value.member_role === "member") &&
         "email" in value &&
         (typeof value.email === "string" || value.email === null)
       );
@@ -86,8 +84,46 @@ export default function MemberManager({
       setLoaded(true);
     } catch {
       setNotice(
-        "一覧を取得できませんでした。通信と、このジャンルの創作者権限を確認してね。"
+        "一覧を取得できませんでした。通信と、このジャンルの創作者権限を確認してね。",
       );
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function removeMember(member: Member) {
+    if (
+      busyRef.current ||
+      member.member_role !== "member" ||
+      member.user_id === userId
+    )
+      return;
+    if (
+      !window.confirm(
+        (member.display_name || member.email || member.user_id) +
+          " を「" +
+          showName +
+          "／" +
+          genreName +
+          "」から外しますか？",
+      )
+    )
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const { error } = await createClient().rpc("wis_remove_member_v2", {
+        genre_arg: genreId,
+        member_arg: member.user_id,
+      });
+      if (error) throw error;
+      setMembers(await readMembers());
+      setNotice("このジャンルから外しました。");
+    } catch {
+      setLoaded(false);
+      setMembers([]);
+      setNotice("結果を確認できませんでした。一覧を更新してください。");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -97,8 +133,7 @@ export default function MemberManager({
   async function changeRole(member: Member) {
     if (busyRef.current || !userId || member.user_id === userId) return;
 
-    const nextRole =
-      member.member_role === "creator" ? "member" : "creator";
+    const nextRole = member.member_role === "creator" ? "member" : "creator";
     const roleName = nextRole === "creator" ? "創作者" : "コマ生";
 
     const explanation =
@@ -108,9 +143,9 @@ export default function MemberManager({
 
     const confirmed = window.confirm(
       `${showName}／${genreName}\n\n` +
-      `${member.display_name || "名前未登録"}\n` +
-      `${member.email || member.user_id}\n\n` +
-      `この人を「${roleName}」に変更しますか？\n\n${explanation}`
+        `${member.display_name || "名前未登録"}\n` +
+        `${member.email || member.user_id}\n\n` +
+        `この人を「${roleName}」に変更しますか？\n\n${explanation}`,
     );
 
     if (!confirmed) return;
@@ -146,7 +181,7 @@ export default function MemberManager({
       setMembers(rows);
       setLoaded(true);
       setNotice(
-        `このジャンルでの権限を「${roleName}」に変更しました。変更された本人の画面は再読み込みしてね。`
+        `このジャンルでの権限を「${roleName}」に変更しました。変更された本人の画面は再読み込みしてね。`,
       );
     } catch {
       setMembers([]);
@@ -154,7 +189,7 @@ export default function MemberManager({
       setNotice(
         saved
           ? "権限の変更は保存できました。一覧を取得できなかったので「一覧を表示」を押して確認してね。"
-          : "変更を確認できませんでした。「一覧を表示」で現在の権限を確認してね。"
+          : "変更を確認できませんでした。「一覧を表示」で現在の権限を確認してね。",
       );
     } finally {
       busyRef.current = false;
@@ -223,6 +258,16 @@ export default function MemberManager({
                     {member.member_role === "creator"
                       ? "コマ生に変更する"
                       : "創作者に変更する"}
+                  </button>
+                )}
+                {!isMe && member.member_role === "member" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={button}
+                    onClick={() => removeMember(member)}
+                  >
+                    このジャンルから外す
                   </button>
                 )}
               </li>

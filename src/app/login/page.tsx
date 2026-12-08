@@ -90,8 +90,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm space-y-6 p-6">
-      <h1 className="text-2xl font-bold">W+I&S ログイン</h1>
+    <main className="wis-shell wis-login space-y-4">
+      <header className="wis-hero">
+        <p className="wis-brand">W+I&amp;S</p>
+        <h1>ログイン</h1>
+      </header>
 
       <section className="grid gap-3">
         <button

@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "../../lib/supabase/client";
 
-export default function NameForm({ genreId }: { genreId: string }) {
+export default function NameForm() {
+  const [candidates, setCandidates] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,15 +25,19 @@ export default function NameForm({ genreId }: { genreId: string }) {
       const { data, error } = await db
         .from("wis_genre_members")
         .select("display_name")
-        .eq("genre_id", genreId)
-        .eq("user_id", auth.user.id)
-        .single();
+        .eq("user_id", auth.user.id);
 
       if (error) throw error;
       if (cancelled) return;
 
       setUserId(auth.user.id);
-      setName(data.display_name);
+      const names = [
+        ...new Set<string>(
+          (data ?? []).map((row) => row.display_name as string).filter(Boolean),
+        ),
+      ];
+      setCandidates(names);
+      setName(names.length === 1 ? names[0] : "");
     }
 
     loadName()
@@ -48,7 +53,7 @@ export default function NameForm({ genreId }: { genreId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [genreId]);
+  }, []);
 
   async function saveName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,17 +78,12 @@ export default function NameForm({ genreId }: { genreId: string }) {
         return;
       }
 
-      const { data, error } = await db
-        .from("wis_genre_members")
-        .update({ display_name: trimmedName })
-        .eq("genre_id", genreId)
-        .eq("user_id", userId)
-        .select("display_name")
-        .single();
-
+      const { error } = await db.rpc("wis_save_name_v2", {
+        name_arg: trimmedName,
+      });
       if (error) throw error;
-
-      setName(data.display_name);
+      setName(trimmedName);
+      setCandidates([trimmedName]);
       setMessage("名前を保存しました。");
     } catch {
       setMessage("保存を確認できませんでした。再読み込みして確認してね。");
@@ -93,12 +93,9 @@ export default function NameForm({ genreId }: { genreId: string }) {
   }
 
   return (
-    <form
-      onSubmit={saveName}
-      className="space-y-2 rounded-lg border p-3"
-    >
+    <form onSubmit={saveName} className="space-y-2 rounded-lg border p-3">
       <label className="block">
-        このジャンルで表示する自分の名前
+        全ジャンルで使う自分の名前
         <input
           className="mt-1 w-full rounded-lg border p-2"
           value={name}
@@ -109,6 +106,21 @@ export default function NameForm({ genreId }: { genreId: string }) {
         />
       </label>
 
+      {candidates.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <p>共通にする名前を選んで保存してください。</p>
+          {candidates.map((n) => (
+            <button
+              type="button"
+              key={n}
+              className="rounded border px-2"
+              onClick={() => setName(n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
       <button
         type="submit"
         disabled={loading || saving || !userId}

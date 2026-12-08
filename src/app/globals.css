@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --background: #f1f4fc;
+  --foreground: #202646;
+  --ink-muted: #4d5875;
+  --line: #cbd3e6;
+  --accent: #4433a4;
 }
 
 @theme inline {
@@ -12,15 +16,143 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background: linear-gradient(135deg, #f0ebfb, #edf6f7 58%, #f4f5fb) fixed;
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), "Hiragino Sans", "Noto Sans JP", sans-serif;
+  line-height: 1.6;
+  accent-color: var(--accent);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.wis-shell {
+  width: min(100%, 46rem);
+  margin-inline: auto;
+  padding: clamp(.8rem, 3vw, 2rem);
+  padding-bottom: max(2rem, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
 }
+.wis-login { max-width: 31rem; }
+.wis-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 1.2rem 1.5rem 1.45rem;
+  border-radius: 1.25rem;
+  color: white;
+  background: linear-gradient(112deg, #222650 3%, #443586 61%, #276979);
+}
+.wis-hero::after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 0 0 0 58%;
+  background: repeating-radial-gradient(circle at 108% 110%, transparent 0 12px, #c5fff54d 13px 14px, transparent 15px 22px);
+}
+.wis-brand { color: #b8fff0; font-size: .9rem; font-weight: 800; letter-spacing: .09em; }
+.wis-hero h1 { margin-top: .35rem; font-size: clamp(1.5rem, 4vw, 2.15rem); font-weight: 800; letter-spacing: .01em; }
+.wis-shell nav { padding: .3rem; gap: .3rem; border: 1px solid var(--line); border-radius: 1rem; background: #fff; }
+.wis-shell nav a { border: 0; border-radius: .72rem; color: var(--ink-muted); }
+.wis-shell nav [aria-current="page"] { color: white; background: var(--accent); }
+
+.wis-shell :where(section, form, details, li, dialog).border,
+.wis-account, .wis-calendar, .wis-login > section, .wis-login > form {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.wis-calendar, .wis-login > section, .wis-login > form { padding: clamp(.85rem, 3vw, 1.4rem); }
+.wis-account { padding: .7rem 1rem; }
+.wis-account[open] > :not(summary) { margin-top: .75rem; }
+.wis-shell summary { cursor: pointer; font-weight: 650; color: var(--accent); }
+.wis-shell summary::marker { color: #7060bd; }
+.wis-shell label { color: #303952; }
+.wis-shell :where(input:not([type="radio"], [type="checkbox"]), textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.65rem;
+  background: #fff;
+  border-color: #939eba;
+  color: var(--foreground);
+  font-size: 1rem;
+}
+.wis-shell :is(button, select, input, textarea, a, summary):focus-visible {
+  outline: 3px solid #5848c1;
+  outline-offset: 2px;
+}
+.wis-shell button:not(:disabled) { cursor: pointer; }
+.wis-shell button.border { border-color: #adb8d0; background: #f7f8fe; color: #35315f; }
+.wis-shell button.bg-blue-600 { background: var(--accent); color: white; font-weight: 700; }
+.wis-shell :where(button, a):active:not(:disabled) { filter: brightness(.94); }
+.wis-shell .wis-home-link { background: #eeebff; border-color: #b6abe5; color: #312767; }
+.wis-selection :where(label, select) { font-weight: 650; }
+.wis-role { display: inline-block; padding: .16rem .6rem; border-radius: .4rem; background: #e1f4ef; color: #21564e; font-size: .84rem; font-weight: 650; }
+.wis-selection .text-sm, .wis-login .text-sm { color: var(--ink-muted); }
+.wis-calendar-title { border-left: .3rem solid #6454c0; padding-left: .8rem; }
+.wis-calendar-title p { color: var(--ink-muted); font-size: .84rem; font-weight: 600; }
+.wis-calendar-title h2 { font-size: 1.4rem; font-weight: 760; }
+.wis-filters legend { margin-bottom: .4rem; font-size: .88rem; font-weight: 700; }
+.wis-filters label { display: inline-flex; align-items: center; gap: .4rem; padding: .28rem .65rem; border-radius: .6rem; border: 1px solid var(--line); cursor: pointer; }
+.wis-filters label:has(:checked) { background: #efedfc; border-color: #bfb4e9; color: #3b2e79; }
+.wis-month { display: grid; grid-template-columns: auto 1fr auto auto; gap: .35rem; align-items: center; }
+.wis-month strong { text-align: center; font-variant-numeric: tabular-nums; }
+.wis-month button { padding: .35rem .55rem; }
+.wis-days { align-items: stretch; }
+.wis-days > span { font-weight: 650; color: var(--ink-muted); }
+.wis-day { min-height: 2.75rem; border-radius: .5rem; color: #382476; font-weight: 720; background: #e8e3fb; }
+.wis-day:disabled { color: #606981; background: #f3f5fa; font-weight: 500; }
+.wis-day[aria-current="date"] { box-shadow: inset 0 0 0 2px #6454c0; }
+.wis-day small { font-size: .67rem; }
+.wis-date-title { color: #37315f; font-weight: 750; margin-top: .5rem; }
+.wis-slot {
+  --tone: #902a3c;
+  --wash: #fff0f1;
+  --stripe: #bf3c50;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: .25rem .65rem;
+  padding: .75rem;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--stripe) 36%, white);
+  border-inline-start: 5px solid var(--stripe);
+  border-radius: .75rem;
+  color: #212b41;
+  background: var(--wash);
+}
+.wis-slot[data-status="present"] { --tone: #126044; --wash: #e9f9f0; --stripe: #21855d; }
+.wis-slot[data-status="other"] { --tone: #115875; --wash: #e9f7ff; --stripe: #2984ac; }
+.wis-slot-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.wis-kind, .wis-status { font-size: .78rem; font-weight: 750; line-height: 1.45; }
+.wis-kind { padding: .11rem .38rem; background: #e1e5ef; border-radius: .25rem; }
+.wis-kind[data-kind="front"] { background: #38315f; color: white; border: 1px solid #38315f; }
+.wis-kind[data-kind="back"] { border: 1px dashed #544b78; color: #463c6b; border-radius: .85rem; background: white; }
+.wis-status { grid-column: 2; grid-row: 1; align-self: start; border-radius: 1rem; background: white; color: var(--tone); border: 1px solid currentColor; padding: .15rem .5rem; }
+.wis-slot-time { grid-column: 1 / -1; font-size: .97rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.wis-slot-place { display: inline-block; margin-inline-start: .7rem; color: #415069; font-weight: 500; }
+.wis-slot-note { grid-column: 1 / -1; color: #37475d; font-size: .82rem; }
+.wis-shell dialog { color: var(--foreground); box-shadow: 0 1rem 4rem #1720413d; }
+.wis-shell [role="status"]:empty { display: none; }
+
+@media (min-width: 36rem) {
+  .wis-hero { padding: 1.6rem 2rem; }
+}
+
+/* Reserve room for the portrait even when the heading wraps on a narrow screen. */
+.wis-practice-hero {
+  --portrait-width: clamp(4.5rem, 11vw, 5.25rem);
+  min-height: clamp(9rem, 23vw, 11rem);
+  padding-inline-end: calc(var(--portrait-width) + 2.25rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.wis-practice-hero::before {
+  content: "";
+  position: absolute;
+  inset-block: .35rem;
+  inset-inline-end: clamp(.8rem, 4vw, 2rem);
+  width: var(--portrait-width);
+  background: url("/wis-header-portrait.png") center / contain no-repeat;
+  pointer-events: none;
+}
+.wis-practice-hero::after { opacity: .27; }

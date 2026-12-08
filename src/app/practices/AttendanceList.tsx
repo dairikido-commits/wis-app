@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "../../lib/supabase/client";
 
 type AttendanceRow = {
@@ -13,38 +13,56 @@ type AttendanceRow = {
 
 export default function AttendanceList({
   practiceId,
+  revision,
 }: {
   practiceId: string;
+  revision: number;
 }) {
   const [rows, setRows] = useState<AttendanceRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function loadAnswers() {
-    if (loading) return;
-
-    setLoading(true);
-    setMessage("");
-    setLoaded(false);
-    setRows([]);
-
-    try {
-      const { data, error } = await createClient().rpc(
-        "wis_attendance_list",
-        { target_practice_id: practiceId }
-      );
-
-      if (error) throw error;
-
-      setRows(data ?? []);
-      setLoaded(true);
-    } catch {
-      setMessage("一覧を取得できませんでした。ログイン状態と権限を確認してね。");
-    } finally {
-      setLoading(false);
+  const [opened, setOpened] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (!opened) return;
+    let active = true,
+      pending = false;
+    async function load() {
+      if (pending || document.hidden) return;
+      pending = true;
+      setLoading(true);
+      try {
+        const { data, error } = await createClient().rpc("wis_roster_v2", {
+          practice_arg: practiceId,
+        });
+        if (error || !Array.isArray(data)) throw error;
+        if (active) {
+          setRows(data);
+          setLoaded(true);
+          setMessage("");
+        }
+      } catch {
+        if (active) {
+          setLoaded(false);
+          setRows([]);
+          setMessage("出欠一覧を取得できませんでした。");
+        }
+      } finally {
+        pending = false;
+        if (active) setLoading(false);
+      }
     }
-  }
+    void load();
+    const timer = window.setInterval(load, 15000);
+    window.addEventListener("focus", load);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [opened, practiceId, revision, refresh]);
 
   return (
     <section className="mt-4 border-t pt-3">
@@ -53,14 +71,13 @@ export default function AttendanceList({
       <button
         type="button"
         disabled={loading}
-        onClick={loadAnswers}
+        onClick={() => {
+          setOpened(true);
+          setRefresh((v) => v + 1);
+        }}
         className="mt-2 rounded-lg border px-3 py-2"
       >
-        {loading
-          ? "読み込み中…"
-          : loaded
-            ? "一覧を更新"
-            : "出欠一覧を表示"}
+        {loading ? "読み込み中…" : loaded ? "一覧を更新" : "出欠一覧を表示"}
       </button>
 
       <p role="status">{message}</p>
@@ -68,8 +85,8 @@ export default function AttendanceList({
       {loaded && (
         <>
           <p className="mt-2">
-            回答済み {rows.filter((row) => row.status !== null).length}
-            ／{rows.length}人
+            回答済み {rows.filter((row) => row.status !== null).length}／
+            {rows.length}人
           </p>
 
           <ul className="mt-2 grid gap-2">
