@@ -11,6 +11,28 @@ type AttendanceRow = {
   reason: string | null;
 };
 
+const attendanceOrder = ["出席", "早退", "遅刻", "欠席"];
+const nameOrder = new Intl.Collator("ja", { numeric: true });
+
+function statusRank(status: AttendanceRow["status"]) {
+  const index = status === null ? -1 : attendanceOrder.indexOf(status);
+  return index === -1 ? attendanceOrder.length : index;
+}
+
+function compareAttendance(a: AttendanceRow, b: AttendanceRow) {
+  const byStatus = statusRank(a.status) - statusRank(b.status);
+  if (byStatus !== 0) return byStatus;
+
+  const aName = (a.display_name ?? "").normalize("NFKC").trim();
+  const bName = (b.display_name ?? "").normalize("NFKC").trim();
+  const aNumber = aName.match(/^\d+/)?.[0];
+  const bNumber = bName.match(/^\d+/)?.[0];
+
+  if (aNumber && !bNumber) return -1;
+  if (!aNumber && bNumber) return 1;
+  return nameOrder.compare(aName, bName);
+}
+
 export default function AttendanceList({
   practiceId,
   revision,
@@ -39,7 +61,7 @@ export default function AttendanceList({
         });
         if (error || !Array.isArray(data)) throw error;
         if (active) {
-          setRows(data);
+          setRows([...data].sort(compareAttendance));
           setLoaded(true);
           setMessage("");
         }
