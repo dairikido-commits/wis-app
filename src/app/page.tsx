@@ -5,7 +5,7 @@ import AccountBar from "./practices/AccountBar";
 export default function Home() {
   return (
     <main className="wis-shell space-y-4">
-      <header className="wis-hero">
+      <header className="wis-hero wis-practice-hero">
         <p className="wis-brand">W+I&amp;S</p>
         <h1>ホーム</h1>
       </header>
