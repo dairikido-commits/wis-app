@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AppNav from "./AppNav";
 import AccountBar from "./practices/AccountBar";
+import TodaySchedule from "./practices/TodaySchedule";
 
 export default function Home() {
   return (
@@ -12,6 +13,7 @@ export default function Home() {
 
       <AppNav />
       <AccountBar />
+      <TodaySchedule />
 
       <Link
         href="/practices"

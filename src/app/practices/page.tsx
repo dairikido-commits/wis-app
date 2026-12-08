@@ -7,6 +7,7 @@ import NameForm from "./NameForm";
 import Announcements from "./Announcements";
 import Feedback from "./Feedback";
 import PracticeCalendar from "./PracticeCalendar";
+import DaySchedulePanel from "./DaySchedulePanel";
 import CreateGenreForm from "./CreateGenreForm";
 import AddMemberForm from "./AddMemberForm";
 import MemberManager from "./MemberManager";
@@ -113,6 +114,7 @@ export default function PracticesPage() {
       </header>
 
       <AppNav />
+      <DaySchedulePanel />
       <details className="wis-account">
         <summary>アカウント・表示名</summary>
         <AccountBar />
