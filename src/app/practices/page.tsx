@@ -5,6 +5,7 @@ import { createClient } from "../../lib/supabase/client";
 import AccountBar from "./AccountBar";
 import NameForm from "./NameForm";
 import Announcements from "./Announcements";
+import Feedback from "./Feedback";
 import PracticeCalendar from "./PracticeCalendar";
 import CreateGenreForm from "./CreateGenreForm";
 import AddMemberForm from "./AddMemberForm";
@@ -192,6 +193,7 @@ export default function PracticesPage() {
               />
             </div>
           )}
+          <Feedback key={`feedback-${current.id}`} genre={current} />
           <Announcements
             key={`announcements-${current.id}`}
             genreId={current.id}
