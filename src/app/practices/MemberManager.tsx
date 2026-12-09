@@ -316,7 +316,7 @@ export default function MemberManager({
                     onClick={() => void changeAssistant(member)}
                   >
                     {member.is_assistant
-                      ? "創作者の表示に戻す"
+                      ? "創作者に変更する"
                       : "アシスタントに変更する"}
                   </button>
                 )}
