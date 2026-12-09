@@ -8,6 +8,7 @@ type Member = {
   display_name: string;
   member_role: "creator" | "member";
   email: string | null;
+  is_assistant?: boolean;
 };
 
 const button = "rounded-lg border px-3 py-2 disabled:opacity-50";
@@ -58,7 +59,15 @@ export default function MemberManager({
       throw new Error("メンバー一覧のデータ形式を確認できませんでした。");
     }
 
-    return rows;
+    const { data: assistants, error: assistantError } =
+      await createClient().rpc("wis_assistant_members", { g: genreId });
+    if (assistantError || !Array.isArray(assistants))
+      throw assistantError ?? new Error("表示役割を確認できませんでした。");
+    const ids = new Set(assistants);
+    return rows.map((member) => ({
+      ...member,
+      is_assistant: ids.has(member.user_id),
+    }));
   }
 
   async function loadMembers() {
@@ -124,6 +133,36 @@ export default function MemberManager({
       setLoaded(false);
       setMembers([]);
       setNotice("結果を確認できませんでした。一覧を更新してください。");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function changeAssistant(member: Member) {
+    if (busyRef.current) return;
+    const assistant = !member.is_assistant;
+    const label = assistant ? "アシスタント" : "創作者";
+    if (
+      !window.confirm(
+        `${showName}／${genreName}で${member.display_name || "このメンバー"}を${label}に変更しますか？ アシスタントには創作者と同じ権限があります。`,
+      )
+    )
+      return;
+    busyRef.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { error } = await createClient().rpc("wis_set_assistant", {
+        g: genreId,
+        target: member.user_id,
+        assistant,
+      });
+      if (error) throw error;
+      setMembers(await readMembers());
+      setNotice(`${label}に変更しました。`);
+    } catch {
+      setNotice("変更を確認できませんでした。メンバー一覧を更新してください。");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -197,6 +236,10 @@ export default function MemberManager({
     }
   }
 
+  const viewerIsAssistant = members.some(
+    (member) => member.user_id === userId && member.is_assistant,
+  );
+
   return (
     <details className="rounded-xl border p-4">
       <summary className="cursor-pointer font-bold">
@@ -232,6 +275,8 @@ export default function MemberManager({
               >
                 <p className="break-words font-bold">
                   {member.display_name || "名前未登録"}
+                  {member.member_role === "creator" &&
+                    (member.is_assistant ? "（アシスタント）" : "（創作者）")}
                   {isMe ? "（自分）" : ""}
                 </p>
 
@@ -241,14 +286,17 @@ export default function MemberManager({
 
                 <p>
                   現在の権限：
-                  {member.member_role === "creator" ? "創作者" : "コマ生"}
+                  {member.member_role === "creator"
+                    ? member.is_assistant
+                      ? "アシスタント"
+                      : "創作者"
+                    : "コマ生"}
                 </p>
 
-                {isMe ? (
-                  <p className="text-sm">
-                    自分自身の権限はここでは変更できません。
-                  </p>
-                ) : (
+                {isMe && !viewerIsAssistant && (
+                  <p className="text-sm">自分の表示役割を変更できます。</p>
+                )}
+                {!isMe && (!viewerIsAssistant || member.is_assistant) && (
                   <button
                     type="button"
                     className={button}
@@ -258,6 +306,18 @@ export default function MemberManager({
                     {member.member_role === "creator"
                       ? "コマ生に変更する"
                       : "創作者に変更する"}
+                  </button>
+                )}
+                {(!viewerIsAssistant || member.member_role === "member") && (
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={busy}
+                    onClick={() => void changeAssistant(member)}
+                  >
+                    {member.is_assistant
+                      ? "創作者の表示に戻す"
+                      : "アシスタントに変更する"}
                   </button>
                 )}
                 {!isMe && member.member_role === "member" && (

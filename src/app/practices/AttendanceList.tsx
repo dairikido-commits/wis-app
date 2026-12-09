@@ -7,6 +7,7 @@ type AttendanceRow = {
   user_id: string;
   display_name: string;
   member_role: string;
+  is_assistant?: boolean;
   status: string | null;
   reason: string | null;
   actual_status: ActualStatus | null;
@@ -189,7 +190,10 @@ export default function AttendanceList({
                               <p className="break-all font-semibold">
                                 {row.display_name ||
                                   `名前未登録（${row.user_id}）`}
-                                {row.member_role === "creator" && "［創作者］"}
+                                {row.member_role === "creator" &&
+                                  (row.is_assistant
+                                    ? "（アシスタント）"
+                                    : "（創作者）")}
                               </p>
                               <fieldset className="mt-1">
                                 <legend className="text-sm">

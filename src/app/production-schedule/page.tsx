@@ -82,9 +82,9 @@ export default function ProductionSchedulePage() {
               }}
             />
           )}
-          <DeleteDaySchedule
-            key={date}
-            date={date}
+<DeleteDaySchedule
+  key={`delete-${date}`}
+  date={date}
             shows={[...new Set(genres.map((g) => g.show_name))]}
             onDeleted={() => setRevision((n) => n + 1)}
           />

@@ -5,6 +5,7 @@ export type Genre = {
   show_name: string;
   genre_name: string;
   role: "creator" | "member";
+  isAssistant?: boolean;
 };
 export type Slot = {
   id: string;

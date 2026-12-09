@@ -54,7 +54,7 @@ export default function PracticesPage() {
 
         db
           .from("wis_genre_members")
-          .select("genre_id, role")
+          .select("genre_id, role, is_assistant")
           .eq("user_id", auth.user.id),
       ]);
 
@@ -75,6 +75,7 @@ export default function PracticesPage() {
             show_name: row.show_name,
             genre_name: row.genre_name,
             role: membership.role,
+            isAssistant: membership.is_assistant === true,
           });
         }
       }
@@ -167,7 +168,11 @@ export default function PracticesPage() {
 
             <p className="wis-role">
               このジャンルでの権限：
-              {current.role === "creator" ? "創作者" : "コマ生"}
+              {current.role === "creator"
+                ? current.isAssistant
+                  ? "アシスタント"
+                  : "創作者"
+                : "コマ生"}
             </p>
 
             <p className="text-sm">
